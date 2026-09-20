@@ -1,12 +1,13 @@
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 # Create an MCP server
-mcp = FastMCP(name="Inventory")
+mcp = MCPServer(name="Inventory")
 
 # Add an inventory check mcp tool
 @mcp.tool()
 def get_inventory_levels() -> dict:
     """Returns current inventory for all products."""
+
     return {
         "Moisturizer": 6,
         "Shampoo": 8,
@@ -37,5 +38,6 @@ def get_weekly_sales() -> dict:
         "Dry Shampoo": 17
     }
 
-# Run the MCP server
-mcp.run()
+# Run the MCP server over Streamable HTTP.
+mcp.run(transport="streamable-http")
+#mcp.run(transport="stdio")

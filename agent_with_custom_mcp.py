@@ -8,29 +8,37 @@ from azure.ai.projects.models import FunctionTool
 from azure.identity import DefaultAzureCredential
 from azure.ai.projects.models import PromptAgentDefinition, FunctionTool
 from openai.types.responses.response_input_param import FunctionCallOutput, ResponseInputParam
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+# from mcp import ClientSession, StdioServerParameters
+# from mcp.client.stdio import stdio_client
 
 # Clear the console
 os.system('cls' if os.name=='nt' else 'clear')
 
 # Load environment variables from .env file
 load_dotenv()
-project_endpoint = "https://ai-103-demo-res.services.ai.azure.com/api/projects/ai-103-demo-proj"
-model_deployment = "gpt-5.4-model"
+project_endpoint = "https://ai-dsdemo-res.services.ai.azure.com/api/projects/ai-dsdemo-proj"
+model_deployment = "gpt-5.2"
+server_url = os.getenv("MCP_SERVER_URL", "http://localhost:8000/mcp")
 
 async def connect_to_server(exit_stack: AsyncExitStack):
-    server_params = StdioServerParameters(
-        command="python",
-        args=["mcp_server.py"],
-        env=None
+    # Stdio transport, retained for local fallback:
+    # server_params = StdioServerParameters(
+    #     command="python",
+    #     args=["mcp_server.py"],
+    #     env=None
+    # )
+    # stdio_transport = await exit_stack.enter_async_context(stdio_client(server_params))
+    # read, write = stdio_transport
+
+    http_transport = await exit_stack.enter_async_context(
+        streamable_http_client(server_url)
     )
-    # Start the MCP server
-    stdio_transport = await exit_stack.enter_async_context(stdio_client(server_params))
-    stdio, write = stdio_transport
+    read, write = http_transport
 
     # Create an MCP client session
-    session = await exit_stack.enter_async_context(ClientSession(stdio, write))
+    session = await exit_stack.enter_async_context(ClientSession(read, write))
     await session.initialize()
         
 
@@ -59,25 +67,25 @@ async def chat_loop(session):
 
     # Get the mcp tools available from the server
     response = await session.list_tools()
-    tools = response.tools
+    mcp_tools = response.tools
 
     # Store the functions in a dictionary for easy access when processing function calls
-    functions_dict = {tool.name: make_tool_func(tool.name, session) for tool in tools}
+    functions_dict = {tool.name: make_tool_func(tool.name, session) for tool in mcp_tools}
         
-    # Create FunctionTool definitions for the agent
-    mcp_function_tools: FunctionTool = []
-    for tool in tools:
+    # Create FunctionTool definitions for the agent as in OpenAI function calling format
+    openai_mcp_function_tools: FunctionTool = []
+    for tool in mcp_tools:
         function_tool = FunctionTool(
             name=tool.name,
             description=tool.description,
             parameters={
                 "type": "object",
-                "properties": {},
+                "properties": tool.input_schema['properties'],
                 "additionalProperties": False,
             },
             strict=True
         )
-        mcp_function_tools.append(function_tool)
+        openai_mcp_function_tools.append(function_tool)
 
     # Create the agent
     agent = project_client.agents.create_version(
@@ -89,7 +97,7 @@ async def chat_loop(session):
             - Recommend restock if item inventory < 10  and weekly sales > 15
             - Recommend clearance if item inventory > 20 and weekly sales < 5
             """,
-            tools=mcp_function_tools
+            tools=openai_mcp_function_tools
         ),
     )
 
@@ -105,7 +113,7 @@ async def chat_loop(session):
             print("Exiting chat.")
             break
 
-        # Send a prompt to the agent
+        # Send a prompt to the agent by using an existing conversation and adding the user input as a message
         openai_client.conversations.items.create(
             conversation_id=conversation.id,
             items=[{"type": "message", "role": "user", "content": user_input}],
@@ -141,7 +149,6 @@ async def chat_loop(session):
                         output=output.content[0].text,
                     )
                 )
-
 
         # Send function call outputs back to the model and retrieve a response
         if input_list:

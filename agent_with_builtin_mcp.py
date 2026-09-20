@@ -6,8 +6,8 @@ from azure.ai.projects import AIProjectClient
 from azure.ai.projects.models import PromptAgentDefinition, MCPTool
 from openai.types.responses.response_input_param import McpApprovalResponse
 
-project_endpoint = "https://ai-103-demo-res.services.ai.azure.com/api/projects/ai-103-demo-proj"
-model_deployment = "gpt-5.4-model"
+project_endpoint = "https://ai-dsdemo-res.services.ai.azure.com/api/projects/ai-dsdemo-proj"
+model_deployment = "gpt-5.2"
 
 # Connect to the agents client
 credential = DefaultAzureCredential()
@@ -36,7 +36,8 @@ print(f"Agent created (id: {agent.id}, name: {agent.name}, version: {agent.versi
 conversation = openai_client.conversations.create()
 print(f"Created conversation (id: {conversation.id})")
 
-user_input = "Give me the Azure CLI commands to create an Azure Container App with a managed identity."
+#user_input = "Give me the Azure CLI commands to create an Azure Container App with a managed identity."
+user_input = "List all inventory items."
 
 # Step 5 (first pass) / Step 7 (subsequent passes):
 # Send the user message initially, then send approval responses on repeat passes
